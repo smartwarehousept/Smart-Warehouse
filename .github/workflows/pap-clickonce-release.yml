@@ -1,34 +1,32 @@
 name: Publish ClickOnce release
-
 on:
-  push:
+  workflow_run:
+    workflows:
+      - Azure Static Web Apps CI/CD
+    types:
+      - completed
     branches:
       - main
-    paths:
-      - 'site/**'
-      - '.github/workflows/pap-clickonce-release.yml'
-  workflow_dispatch:
-
 permissions:
   contents: write
-
 jobs:
   release:
+    if: ${{ github.event.workflow_run.event == 'push' && github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_branch == 'main' }}
     runs-on: ubuntu-latest
     steps:
-      - name: Check out repository
+      - name: Check out the deployed commit
         uses: actions/checkout@v4
-
-      - name: Create a release for the ClickOnce version
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+      - name: Create a release with setup.exe
         env:
           GH_TOKEN: ${{ github.token }}
+          RELEASE_TARGET: ${{ github.event.workflow_run.head_sha }}
         shell: bash
         run: |
           set -euo pipefail
-
           version="$(python3 - <<'PY'
           import xml.etree.ElementTree as ET
-
           root = ET.parse("site/PAP.application").getroot()
           for element in root.iter():
               if element.tag.rsplit("}", 1)[-1] == "assemblyIdentity" and element.get("name") == "PAP.application":
@@ -38,35 +36,25 @@ jobs:
               raise SystemExit("Could not find PAP.application version")
           PY
           )"
-
           if [[ ! "$version" =~ ^[0-9]+(\.[0-9]+){3}$ ]]; then
             echo "Invalid ClickOnce version: $version"
             exit 1
           fi
-
           tag="v$version"
           if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             echo "Release $tag already exists; skipping."
             exit 0
           fi
-
-          mkdir -p release
-          bundle="release/PAP-$version-ClickOnce.zip"
-          zip -qr "$bundle" site
-
+          test -f site/setup.exe
           cat > release-notes.md <<EOF
-          Instalação: https://purple-wave-0c47de90f.4.azurestaticapps.net/PAP.application
-
+          Ficheiro para descarregar: setup.exe
+          Instalação e atualizações: https://purple-wave-0c47de90f.4.azurestaticapps.net/PAP.application
           Versão ClickOnce: $version
-          O ZIP contém os ficheiros completos desta publicação.
+          O setup.exe inicia a instalação ClickOnce. É necessária ligação à Internet para instalar e receber atualizações.
           EOF
-
           gh release create "$tag" \
-            "$bundle" \
-            "site/PAP.application" \
             "site/setup.exe" \
-            "site/publish.htm" \
             --repo "$GITHUB_REPOSITORY" \
-            --target "$GITHUB_SHA" \
+            --target "$RELEASE_TARGET" \
             --title "PAP $version" \
-            --notes-file release-notes.md  
+            --notes-file release-notes.md

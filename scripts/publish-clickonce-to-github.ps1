@@ -1,0 +1,77 @@
+param(
+  [Parameter(Mandatory=$true)][string]$PublishDirectory,
+  [Parameter(Mandatory=$true)][string]$RepositoryPath
+)
+$ErrorActionPreference='Stop'
+function Git([string[]]$GitArguments) {
+  $output=& git -C $RepositoryPath @GitArguments 2>&1
+  $code=$LASTEXITCODE
+  if ($code -ne 0) { throw "git $($GitArguments -join ' ') failed (exit $code): $(($output | Out-String).Trim())" }
+  return $output
+}
+try {
+  $RepositoryPath=(Resolve-Path -LiteralPath $RepositoryPath).Path
+  $PublishDirectory=(Resolve-Path -LiteralPath $PublishDirectory).Path
+  $site=Join-Path $RepositoryPath 'site'
+  $manifestPath=Join-Path $PublishDirectory 'PAP.application'
+  $setupPath=Join-Path $PublishDirectory 'setup.exe'
+  $publishPage=Join-Path $PublishDirectory 'publish.htm'
+  $appsSource=Join-Path $PublishDirectory 'Application Files'
+  foreach ($path in @($manifestPath,$setupPath,$publishPage,$appsSource)) {
+    if (-not (Test-Path -LiteralPath $path)) { throw "Missing ClickOnce output: $path" }
+  }
+  $branch=(Git @('branch','--show-current') | Out-String).Trim()
+  if ($branch -ne 'main') { throw "Switch the Smart-Warehouse clone to main; current branch is '$branch'." }
+  $status=(Git @('status','--porcelain','--untracked-files=all') | Out-String).Trim()
+  if ($status) { throw "The Smart-Warehouse clone has local changes. Commit or discard them before publishing: $status" }
+  Git @('fetch','origin','main','--tags') | Out-Null
+  $head=(Git @('rev-parse','HEAD') | Out-String).Trim()
+  $originHead=(Git @('rev-parse','origin/main') | Out-String).Trim()
+  $base=(Git @('merge-base','HEAD','origin/main') | Out-String).Trim()
+  if ($head -eq $base) {
+    if ($head -ne $originHead) { Git @('merge','--ff-only','origin/main') | Out-Null }
+  } elseif ($originHead -ne $base) {
+    throw 'Local main and GitHub main have diverged. No files were staged or pushed.'
+  } else {
+    $paths=@(Git @('diff','--name-only','origin/main...HEAD'))
+    if (@($paths | Where-Object { -not $_.StartsWith('site/') }).Count -gt 0) {
+      throw 'Local commits include changes outside site/. No files were staged or pushed.'
+    }
+  }
+  [xml]$manifest=Get-Content -LiteralPath $manifestPath -Raw
+  $identity=$manifest.SelectSingleNode("//*[local-name()='assemblyIdentity'][@name='PAP.application']")
+  if ($null -eq $identity) { throw 'Could not read the version in PAP.application.' }
+  $version=$identity.GetAttribute('version')
+  if ($version -notmatch '^\d+\.\d+\.\d+\.\d+$') { throw "Invalid ClickOnce version: $version" }
+  $tag="v$version"
+  $null=& git -C $RepositoryPath show-ref --verify --quiet "refs/tags/$tag"
+  $tagCode=$LASTEXITCODE
+  if ($tagCode -eq 0) { throw "Release $tag already exists. Increment the ClickOnce revision in Visual Studio and publish again." }
+  if ($tagCode -ne 1) { throw "Could not check whether release $tag already exists." }
+  if (-not (Test-Path -LiteralPath (Join-Path $site 'index.html'))) {
+    throw 'site/index.html is missing; the Azure home page must be preserved.'
+  }
+  $folder='PAP_'+$version.Replace('.','_')
+  $sourceVersion=Join-Path $appsSource $folder
+  if (-not (Test-Path -LiteralPath (Join-Path $sourceVersion 'PAP.exe.manifest'))) {
+    throw "Files for ClickOnce $version are missing: $sourceVersion"
+  }
+  $appsTarget=Join-Path $site 'Application Files'
+  New-Item -ItemType Directory -Path $appsTarget -Force | Out-Null
+  Copy-Item -LiteralPath $manifestPath -Destination (Join-Path $site 'PAP.application') -Force
+  Copy-Item -LiteralPath $setupPath -Destination (Join-Path $site 'setup.exe') -Force
+  Copy-Item -LiteralPath $publishPage -Destination (Join-Path $site 'publish.htm') -Force
+  Copy-Item -LiteralPath $sourceVersion -Destination $appsTarget -Recurse -Force
+  Git @('add','--','site') | Out-Null
+  $staged=@(Git @('diff','--cached','--name-only'))
+  if ($staged.Count -eq 0) { Write-Host "No files changed for ClickOnce $version."; exit 0 }
+  if (@($staged | Where-Object { -not $_.StartsWith('site/') }).Count -gt 0) {
+    throw 'Staged changes contain files outside site/. Refusing to commit.'
+  }
+  Git @('commit','-m',"Publish PAP ClickOnce v$version") | Out-Null
+  Git @('push','origin','main') | Out-Null
+  Write-Host "Published ClickOnce v$version to GitHub. Azure deploy runs first; after success, the Release is created with setup.exe."
+} catch {
+  Write-Error $_.Exception.Message
+  exit 1
+}

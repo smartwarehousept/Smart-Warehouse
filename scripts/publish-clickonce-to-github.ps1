@@ -39,7 +39,7 @@ try {
   } elseif ($originHead -ne $base) {
     throw 'Local main and GitHub main have diverged. No files were staged or pushed.'
   } else {
-    $paths=@(Invoke-Git @('diff','--name-only','origin/main...HEAD'))
+    $paths=@(Invoke-Git @('-c','core.quotepath=false','diff','--name-only','origin/main...HEAD'))
     if (@($paths | Where-Object { -not $_.StartsWith('site/') }).Count -gt 0) {
       throw 'Local commits include changes outside site/. No files were staged or pushed.'
     }
@@ -69,7 +69,7 @@ try {
   Copy-Item -LiteralPath $publishPage -Destination (Join-Path $site 'publish.htm') -Force
   Copy-Item -LiteralPath $sourceVersion -Destination $appsTarget -Recurse -Force
   Invoke-Git @('add','--','site') | Out-Null
-  $staged=@(Invoke-Git @('diff','--cached','--name-only'))
+  $staged=@(Invoke-Git @('-c','core.quotepath=false','diff','--cached','--name-only'))
   if ($staged.Count -eq 0) { Write-Host "No files changed for ClickOnce $version."; exit 0 }
   if (@($staged | Where-Object { -not $_.StartsWith('site/') }).Count -gt 0) {
     throw 'Staged changes contain files outside site/. Refusing to commit.'

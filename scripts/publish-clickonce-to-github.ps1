@@ -4,8 +4,14 @@ param(
 )
 $ErrorActionPreference='Stop'
 function Invoke-Git([string[]]$GitArguments) {
-  $output=& git -C $RepositoryPath @GitArguments 2>&1
-  $code=$LASTEXITCODE
+  $previousErrorActionPreference=$ErrorActionPreference
+  try {
+    $ErrorActionPreference='Continue'
+    $output=& git -C $RepositoryPath @GitArguments 2>&1
+    $code=$LASTEXITCODE
+  } finally {
+    $ErrorActionPreference=$previousErrorActionPreference
+  }
   if ($code -ne 0) { throw "git $($GitArguments -join ' ') failed (exit $code): $(($output | Out-String).Trim())" }
   return $output
 }

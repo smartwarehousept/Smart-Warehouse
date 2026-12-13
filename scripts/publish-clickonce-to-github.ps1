@@ -3,7 +3,7 @@ param(
   [Parameter(Mandatory=$true)][string]$RepositoryPath
 )
 $ErrorActionPreference='Stop'
-function Git([string[]]$GitArguments) {
+function Invoke-Git([string[]]$GitArguments) {
   $output=& git -C $RepositoryPath @GitArguments 2>&1
   $code=$LASTEXITCODE
   if ($code -ne 0) { throw "git $($GitArguments -join ' ') failed (exit $code): $(($output | Out-String).Trim())" }
@@ -20,20 +20,20 @@ try {
   foreach ($path in @($manifestPath,$setupPath,$publishPage,$appsSource)) {
     if (-not (Test-Path -LiteralPath $path)) { throw "Missing ClickOnce output: $path" }
   }
-  $branch=(Git @('branch','--show-current') | Out-String).Trim()
+  $branch=(Invoke-Git @('branch','--show-current') | Out-String).Trim()
   if ($branch -ne 'main') { throw "Switch the Smart-Warehouse clone to main; current branch is '$branch'." }
-  $status=(Git @('status','--porcelain','--untracked-files=all') | Out-String).Trim()
+  $status=(Invoke-Git @('status','--porcelain','--untracked-files=all') | Out-String).Trim()
   if ($status) { throw "The Smart-Warehouse clone has local changes. Commit or discard them before publishing: $status" }
-  Git @('fetch','origin','main','--tags') | Out-Null
-  $head=(Git @('rev-parse','HEAD') | Out-String).Trim()
-  $originHead=(Git @('rev-parse','origin/main') | Out-String).Trim()
-  $base=(Git @('merge-base','HEAD','origin/main') | Out-String).Trim()
+  Invoke-Git @('fetch','origin','main','--tags') | Out-Null
+  $head=(Invoke-Git @('rev-parse','HEAD') | Out-String).Trim()
+  $originHead=(Invoke-Git @('rev-parse','origin/main') | Out-String).Trim()
+  $base=(Invoke-Git @('merge-base','HEAD','origin/main') | Out-String).Trim()
   if ($head -eq $base) {
-    if ($head -ne $originHead) { Git @('merge','--ff-only','origin/main') | Out-Null }
+    if ($head -ne $originHead) { Invoke-Git @('merge','--ff-only','origin/main') | Out-Null }
   } elseif ($originHead -ne $base) {
     throw 'Local main and GitHub main have diverged. No files were staged or pushed.'
   } else {
-    $paths=@(Git @('diff','--name-only','origin/main...HEAD'))
+    $paths=@(Invoke-Git @('diff','--name-only','origin/main...HEAD'))
     if (@($paths | Where-Object { -not $_.StartsWith('site/') }).Count -gt 0) {
       throw 'Local commits include changes outside site/. No files were staged or pushed.'
     }
@@ -62,14 +62,14 @@ try {
   Copy-Item -LiteralPath $setupPath -Destination (Join-Path $site 'setup.exe') -Force
   Copy-Item -LiteralPath $publishPage -Destination (Join-Path $site 'publish.htm') -Force
   Copy-Item -LiteralPath $sourceVersion -Destination $appsTarget -Recurse -Force
-  Git @('add','--','site') | Out-Null
-  $staged=@(Git @('diff','--cached','--name-only'))
+  Invoke-Git @('add','--','site') | Out-Null
+  $staged=@(Invoke-Git @('diff','--cached','--name-only'))
   if ($staged.Count -eq 0) { Write-Host "No files changed for ClickOnce $version."; exit 0 }
   if (@($staged | Where-Object { -not $_.StartsWith('site/') }).Count -gt 0) {
     throw 'Staged changes contain files outside site/. Refusing to commit.'
   }
-  Git @('commit','-m',"Publish PAP ClickOnce v$version") | Out-Null
-  Git @('push','origin','main') | Out-Null
+  Invoke-Git @('commit','-m',"Publish PAP ClickOnce v$version") | Out-Null
+  Invoke-Git @('push','origin','main') | Out-Null
   Write-Host "Published ClickOnce v$version to GitHub. Azure deploy runs first; after success, the Release is created with setup.exe."
 } catch {
   Write-Error $_.Exception.Message

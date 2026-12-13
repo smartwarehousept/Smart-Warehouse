@@ -1,0 +1,74 @@
+param(
+  [Parameter(Mandatory=$true)][string]$ApplicationVersion,
+  [Parameter(Mandatory=$true)][int]$CurrentRevision,
+  [Parameter(Mandatory=$true)][string]$RepositoryPath
+)
+
+$ErrorActionPreference = 'Stop'
+
+function Invoke-Git([string[]]$GitArguments) {
+  $previousErrorActionPreference = $ErrorActionPreference
+  try {
+    $ErrorActionPreference = 'Continue'
+    $output = & git -C $RepositoryPath @GitArguments 2>&1
+    $code = $LASTEXITCODE
+  } finally {
+    $ErrorActionPreference = $previousErrorActionPreference
+  }
+  if ($code -ne 0) {
+    throw "git $($GitArguments -join ' ') failed (exit $code): $(($output | Out-String).Trim())"
+  }
+  return $output
+}
+
+try {
+  $RepositoryPath = (Resolve-Path -LiteralPath $RepositoryPath).Path
+  $versionTemplate = $ApplicationVersion -replace '(?i)%2a', '*'
+  if ($versionTemplate -notmatch '^(?<base>\d+\.\d+\.\d+)\.\*$') {
+    throw "Expected an ApplicationVersion ending in .*: $ApplicationVersion"
+  }
+  $baseVersion = $Matches['base']
+  $tagPattern = '^v' + [regex]::Escape($baseVersion) + '\.(\d+)$'
+
+  $branch = (Invoke-Git @('branch', '--show-current') | Out-String).Trim()
+  if ($branch -ne 'main') {
+    throw "Switch the Smart-Warehouse clone to main; current branch is '$branch'."
+  }
+  Invoke-Git @('fetch', 'origin', 'main', '--tags') | Out-Null
+
+  $usedRevisions = [System.Collections.Generic.List[int]]::new()
+  foreach ($tag in (Invoke-Git @('tag', '--list', "v$baseVersion.*"))) {
+    if ($tag -match $tagPattern) {
+      $usedRevisions.Add([int]$Matches[1])
+    }
+  }
+
+  $manifestExists = $true
+  try {
+    Invoke-Git @('cat-file', '-e', 'origin/main:site/PAP.application') | Out-Null
+  } catch {
+    $manifestExists = $false
+  }
+  if ($manifestExists) {
+    $remoteManifestText = Invoke-Git @('show', 'origin/main:site/PAP.application') | Out-String
+    [xml]$remoteManifest = $remoteManifestText
+    $identity = $remoteManifest.SelectSingleNode("//*[local-name()='assemblyIdentity'][@name='PAP.application']")
+    if ($null -ne $identity -and $identity.GetAttribute('version') -match ('^' + [regex]::Escape($baseVersion) + '\.(\d+)$')) {
+      $usedRevisions.Add([int]$Matches[1])
+    }
+  }
+
+  $highestUsedRevision = -1
+  if ($usedRevisions.Count -gt 0) {
+    $highestUsedRevision = ($usedRevisions | Measure-Object -Maximum).Maximum
+  }
+  $nextRevision = [Math]::Max($CurrentRevision, $highestUsedRevision + 1)
+  if ($nextRevision -gt 65535) {
+    throw "ClickOnce revision limit reached for $baseVersion."
+  }
+
+  Write-Output $nextRevision
+} catch {
+  [Console]::Error.WriteLine($_.Exception.Message)
+  exit 1
+}

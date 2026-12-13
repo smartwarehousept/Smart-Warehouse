@@ -49,10 +49,14 @@ function Invoke-Git([string[]]$GitArguments) {
 try {
   $RepositoryPath = (Resolve-Path -LiteralPath $RepositoryPath).Path
   $versionTemplate = $ApplicationVersion -replace '(?i)%2a', '*'
-  if ($versionTemplate -notmatch '^(?<base>\d+\.\d+\.\d+)\.\*$') {
-    throw "Expected an ApplicationVersion ending in .*: $ApplicationVersion"
+  if ($versionTemplate -notmatch '^(?<base>\d+\.\d+\.\d+)\.(?<revision>\*|\d+)$') {
+    throw "Expected an ApplicationVersion in major.minor.build.revision format: $ApplicationVersion"
   }
   $baseVersion = $Matches['base']
+  $versionRevision = -1
+  if ($Matches['revision'] -ne '*') {
+    $versionRevision = [int]$Matches['revision']
+  }
   $tagPattern = '^v' + [regex]::Escape($baseVersion) + '\.(\d+)$'
 
   $branch = (Invoke-Git @('branch', '--show-current') | Out-String).Trim()
@@ -87,7 +91,7 @@ try {
   if ($usedRevisions.Count -gt 0) {
     $highestUsedRevision = ($usedRevisions | Measure-Object -Maximum).Maximum
   }
-  $nextRevision = [Math]::Max($CurrentRevision, $highestUsedRevision + 1)
+  $nextRevision = [Math]::Max([Math]::Max($CurrentRevision, $versionRevision), $highestUsedRevision + 1)
   if ($nextRevision -gt 65535) {
     throw "ClickOnce revision limit reached for $baseVersion."
   }

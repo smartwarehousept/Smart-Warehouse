@@ -6,11 +6,36 @@ param(
 
 $ErrorActionPreference = 'Stop'
 
+function Resolve-GitExecutable {
+  $command = Get-Command git.exe -ErrorAction SilentlyContinue | Select-Object -First 1
+  if ($command -and $command.Source -and (Test-Path -LiteralPath $command.Source)) {
+    return $command.Source
+  }
+  $candidates = @(
+    (Join-Path $env:ProgramFiles 'Git\cmd\git.exe'),
+    (Join-Path $env:ProgramFiles 'Git\bin\git.exe'),
+    (Join-Path $env:LOCALAPPDATA 'Programs\Git\cmd\git.exe'),
+    (Join-Path $env:LOCALAPPDATA 'Programs\Git\bin\git.exe')
+  )
+  $githubDesktopRoot = Join-Path $env:LOCALAPPDATA 'GitHubDesktop'
+  if (Test-Path -LiteralPath $githubDesktopRoot) {
+    $appDirs = Get-ChildItem -LiteralPath $githubDesktopRoot -Directory -Filter 'app-*' -ErrorAction SilentlyContinue | Sort-Object Name -Descending
+    foreach ($appDir in $appDirs) {
+      $candidate = Join-Path $appDir.FullName 'resources\app\git\cmd\git.exe'
+      if (Test-Path -LiteralPath $candidate) { return $candidate }
+    }
+  }
+  foreach ($candidate in $candidates) {
+    if ($candidate -and (Test-Path -LiteralPath $candidate)) { return $candidate }
+  }
+  throw 'Git was not found. Install Git for Windows or GitHub Desktop.'
+}
+$script:GitExecutable = Resolve-GitExecutable
 function Invoke-Git([string[]]$GitArguments) {
   $previousErrorActionPreference = $ErrorActionPreference
   try {
     $ErrorActionPreference = 'Continue'
-    $output = & git -C $RepositoryPath @GitArguments 2>&1
+    $output = & $script:GitExecutable -C $RepositoryPath @GitArguments 2>&1
     $code = $LASTEXITCODE
   } finally {
     $ErrorActionPreference = $previousErrorActionPreference

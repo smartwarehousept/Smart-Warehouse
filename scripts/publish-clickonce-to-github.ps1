@@ -63,6 +63,9 @@ try {
   }
   $appsTarget=Join-Path $site 'Application Files'
   New-Item -ItemType Directory -Path $appsTarget -Force | Out-Null
+  Get-ChildItem -LiteralPath $appsTarget -Directory -Filter 'PAP_*' -ErrorAction SilentlyContinue |
+    Where-Object { $_.Name -ne $folder } |
+    Remove-Item -Recurse -Force
   Copy-Item -LiteralPath $manifestPath -Destination (Join-Path $site 'PAP.application') -Force
   Copy-Item -LiteralPath $setupPath -Destination (Join-Path $site 'setup.exe') -Force
   Copy-Item -LiteralPath $sourceVersion -Destination $appsTarget -Recurse -Force

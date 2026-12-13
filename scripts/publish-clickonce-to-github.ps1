@@ -21,9 +21,8 @@ try {
   $site=Join-Path $RepositoryPath 'site'
   $manifestPath=Join-Path $PublishDirectory 'PAP.application'
   $setupPath=Join-Path $PublishDirectory 'setup.exe'
-  $publishPage=Join-Path $PublishDirectory 'publish.htm'
   $appsSource=Join-Path $PublishDirectory 'Application Files'
-  foreach ($path in @($manifestPath,$setupPath,$publishPage,$appsSource)) {
+  foreach ($path in @($manifestPath,$setupPath,$appsSource)) {
     if (-not (Test-Path -LiteralPath $path)) { throw "Missing ClickOnce output: $path" }
   }
   $branch=(Invoke-Git @('branch','--show-current') | Out-String).Trim()
@@ -66,8 +65,25 @@ try {
   New-Item -ItemType Directory -Path $appsTarget -Force | Out-Null
   Copy-Item -LiteralPath $manifestPath -Destination (Join-Path $site 'PAP.application') -Force
   Copy-Item -LiteralPath $setupPath -Destination (Join-Path $site 'setup.exe') -Force
-  Copy-Item -LiteralPath $publishPage -Destination (Join-Path $site 'publish.htm') -Force
   Copy-Item -LiteralPath $sourceVersion -Destination $appsTarget -Recurse -Force
+  $publishHtml = @"
+<!doctype html>
+<html lang="pt">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Aplicação PAP</title>
+</head>
+<body>
+  <main>
+    <h1>Aplicação PAP</h1>
+    <p>Versão $version</p>
+    <p><a href="PAP.application">Instalar ou atualizar o PAP</a></p>
+  </main>
+</body>
+</html>
+"@
+  Set-Content -LiteralPath (Join-Path $site 'publish.htm') -Value $publishHtml -Encoding utf8
   Invoke-Git @('add','--','site') | Out-Null
   $staged=@(Invoke-Git @('-c','core.quotepath=false','diff','--cached','--name-only'))
   if ($staged.Count -eq 0) { Write-Host "No files changed for ClickOnce $version."; exit 0 }

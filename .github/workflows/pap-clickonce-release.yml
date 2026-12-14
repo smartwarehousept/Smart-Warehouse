@@ -47,12 +47,12 @@ jobs:
           fi
           test -f site/setup.exe
           cat > release-notes.md <<EOF
-          Ficheiro para descarregar: Smart Warehouse $version.exe
+          Ficheiro para descarregar: Smart-Warehouse-$version.exe
           Instalação e atualizações: https://purple-wave-0c47de90f.4.azurestaticapps.net/PAP.application
           Versão ClickOnce: $version
-          O instalador Smart Warehouse $version.exe inicia a instalação ClickOnce. É necessária ligação à Internet para instalar e receber atualizações.
+          O instalador Smart-Warehouse-$version.exe inicia a instalação ClickOnce. É necessária ligação à Internet para instalar e receber atualizações.
           EOF
-          asset="Smart Warehouse $version.exe"
+          asset="Smart-Warehouse-$version.exe"
           cp site/setup.exe "$asset"
           gh release create "$tag" \
             "$asset" \

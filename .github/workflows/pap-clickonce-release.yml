@@ -18,7 +18,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           ref: ${{ github.event.workflow_run.head_sha }}
-      - name: Create a release with setup.exe
+      - name: Create a versioned Smart Warehouse installer release
         env:
           GH_TOKEN: ${{ github.token }}
           RELEASE_TARGET: ${{ github.event.workflow_run.head_sha }}
@@ -47,14 +47,16 @@ jobs:
           fi
           test -f site/setup.exe
           cat > release-notes.md <<EOF
-          Ficheiro para descarregar: setup.exe
+          Ficheiro para descarregar: Smart Warehouse $version.exe
           Instalação e atualizações: https://purple-wave-0c47de90f.4.azurestaticapps.net/PAP.application
           Versão ClickOnce: $version
-          O setup.exe inicia a instalação ClickOnce. É necessária ligação à Internet para instalar e receber atualizações.
+          O instalador Smart Warehouse $version.exe inicia a instalação ClickOnce. É necessária ligação à Internet para instalar e receber atualizações.
           EOF
+          asset="Smart Warehouse $version.exe"
+          cp site/setup.exe "$asset"
           gh release create "$tag" \
-            "site/setup.exe" \
+            "$asset" \
             --repo "$GITHUB_REPOSITORY" \
             --target "$RELEASE_TARGET" \
-            --title "PAP $version" \
+            --title "Smart Warehouse $version" \
             --notes-file release-notes.md

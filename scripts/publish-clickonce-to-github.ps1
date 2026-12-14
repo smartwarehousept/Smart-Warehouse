@@ -100,13 +100,13 @@ try {
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Aplicação PAP</title>
+  <title>Smart Warehouse</title>
 </head>
 <body>
   <main>
-    <h1>Aplicação PAP</h1>
+    <h1>Smart Warehouse</h1>
     <p>Versão $version</p>
-    <p><a href="PAP.application">Instalar ou atualizar o PAP</a></p>
+    <p><a href="PAP.application">Instalar ou atualizar o Smart Warehouse</a></p>
   </main>
 </body>
 </html>
@@ -118,9 +118,9 @@ try {
   if (@($staged | Where-Object { -not $_.StartsWith('site/') }).Count -gt 0) {
     throw 'Staged changes contain files outside site/. Refusing to commit.'
   }
-  Invoke-Git @('commit','-m',"Publish PAP ClickOnce v$version") | Out-Null
+  Invoke-Git @('commit','-m',"Publish Smart Warehouse ClickOnce v$version") | Out-Null
   Invoke-Git @('push','origin','main') | Out-Null
-  Write-Host "Published ClickOnce v$version to GitHub. Azure deploy runs first; after success, the Release is created with setup.exe."
+  Write-Host "Published ClickOnce v$version to GitHub. Azure deploy runs first; after success, the Release is created with the versioned Smart Warehouse installer."
 } catch {
   Write-Error $_.Exception.Message
   exit 1

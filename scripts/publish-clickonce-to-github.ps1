@@ -94,24 +94,33 @@ try {
   Copy-Item -LiteralPath $manifestPath -Destination (Join-Path $site 'PAP.application') -Force
   Copy-Item -LiteralPath $setupPath -Destination (Join-Path $site 'setup.exe') -Force
   Copy-Item -LiteralPath $sourceVersion -Destination $appsTarget -Recurse -Force
-  $publishHtml = @"
+  $siteHtml = @"
 <!doctype html>
-<html lang="pt">
+<html lang="pt-PT">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Smart Warehouse</title>
+  <style>
+    body { margin: 0; padding: 3rem 1.5rem; background: #f3f6fa; color: #172b4d; font: 16px/1.5 Segoe UI, Arial, sans-serif; }
+    main { max-width: 720px; margin: auto; padding: 2rem; background: #fff; border: 1px solid #d7e0eb; border-radius: 12px; box-shadow: 0 8px 24px #172b4d14; }
+    h1 { margin-top: 0; color: #145a86; }
+    a { display: inline-block; margin: .4rem .5rem .4rem 0; padding: .7rem 1rem; border-radius: 7px; background: #0878d1; color: white; text-decoration: none; }
+    a:hover { background: #075fa6; }
+    .version { color: #52657d; }
+  </style>
 </head>
 <body>
   <main>
     <h1>Smart Warehouse</h1>
-    <p>Versão $version</p>
-    <p><a href="PAP.application">Instalar ou atualizar o Smart Warehouse</a></p>
+    <p class="version">Vers&#227;o atual: $version</p>
+    <p><a href="PAP.application">Instalar ou atualizar</a><a href="setup.exe" download>Descarregar instalador para Windows</a></p>
   </main>
 </body>
 </html>
 "@
-  Set-Content -LiteralPath (Join-Path $site 'publish.htm') -Value $publishHtml -Encoding utf8
+  Set-Content -LiteralPath (Join-Path $site 'index.html') -Value $siteHtml -Encoding utf8
+  Set-Content -LiteralPath (Join-Path $site 'publish.htm') -Value $siteHtml -Encoding utf8
   Invoke-Git @('add','--','site') | Out-Null
   $staged=@(Invoke-Git @('-c','core.quotepath=false','diff','--cached','--name-only'))
   if ($staged.Count -eq 0) { Write-Host "No files changed for ClickOnce $version."; exit 0 }
